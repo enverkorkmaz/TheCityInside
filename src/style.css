@@ -1,0 +1,19 @@
+:root{color-scheme:dark;font-family:"Segoe UI",system-ui,sans-serif;color:#f3e6cf;background:#08131c}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#17384a 0,#0d2130 45%,#08131c 80%)}
+#city{position:fixed;inset:0}
+#city canvas{display:block}
+header{position:fixed;top:24px;left:28px;pointer-events:none}
+h1{margin:0;font-size:20px;font-weight:600}
+header p{margin:2px 0 0;font-size:13px;color:#a9bcc2}
+#card{position:fixed;right:28px;bottom:28px;width:min(290px,calc(100vw - 56px));padding:18px 20px;background:#0c1d29f2;border:1px solid #36535f;border-radius:10px}
+#card h2{margin:0;font-size:18px}
+#card p{margin:3px 0 14px;color:#b7c8cc;font-size:14px;line-height:1.45}
+#card dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0;font-size:14px}
+#card dt{color:#a9bcc2}
+#card dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+nav{position:fixed;top:20px;right:24px;display:flex}
+nav button{min-width:44px;min-height:44px;border:0;background:none;color:#a9bcc2;font:600 13px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+nav button:hover{color:#fff}
+nav button[aria-pressed=true]{color:#ffcf7a;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+nav button:focus-visible{outline:2px solid #ffcf7a;outline-offset:-6px;border-radius:8px}
