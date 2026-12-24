@@ -13,6 +13,8 @@ k32.CloseHandle.argtypes = [W.HANDLE]
 k32.QueryFullProcessImageNameW.argtypes = [W.HANDLE, W.DWORD, W.LPWSTR, C.POINTER(W.DWORD)]
 user32.GetWindow.restype = W.HWND
 user32.GetWindow.argtypes = [W.HWND, W.UINT]
+user32.GetForegroundWindow.restype = W.HWND
+k32.GetTickCount.restype = W.DWORD
 user32.IsWindowVisible.argtypes = [W.HWND]
 user32.GetWindowLongW.argtypes = [W.HWND, C.c_int]
 user32.GetWindowThreadProcessId.argtypes = [W.HWND, C.POINTER(W.DWORD)]
@@ -79,6 +81,27 @@ def windowed():
             user32.EnumChildWindows(hwnd, child, 0)
         return True
     user32.EnumWindows(top, 0)
+    return found
+
+
+def in_front():
+    """Pids behind the window the user is working in, or nothing after five idle minutes."""
+    class Last(C.Structure):
+        _fields_ = [("size", W.UINT), ("time", W.DWORD)]
+    last = Last(C.sizeof(Last))
+    user32.GetLastInputInfo(C.byref(last))
+    if ((k32.GetTickCount() - last.time) & 0xFFFFFFFF) > 300_000:
+        return set()
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return set()
+    found = {_pid(hwnd)}
+
+    @CALLBACK
+    def child(inner, _):
+        found.add(_pid(inner))
+        return True
+    user32.EnumChildWindows(hwnd, child, 0)
     return found
 
 

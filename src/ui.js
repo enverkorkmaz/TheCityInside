@@ -1,4 +1,4 @@
-import { age, lang, memory, percent, pick, setLanguage, t } from "./i18n.js";
+import { age, hours, lang, memory, percent, pick, setLanguage, t } from "./i18n.js";
 
 const card = document.querySelector("#card");
 
@@ -23,8 +23,23 @@ export function show(p) {
   card.hidden = !p;
   if (!p) return;
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  if (!p.open) return card.replaceChildren(el("h2", pick(p.name)), el("p", pick(p.note)), el("p", t("closed")));
+  const parts = [el("h2", pick(p.name)), el("p", pick(p.note))];
+  if (p.level) {
+    const line = el("p", `${t("level")} ${p.level}`), bar = document.createElement("progress");
+    line.className = "level"; bar.max = 1; bar.value = p.next ? (p.hours - p.base) / (p.next - p.base) : 1;
+    bar.setAttribute("aria-label", t("level"));
+    line.append(el("span", p.next ? `${hours(p.next - p.hours)} ${t("next")}` : t("top")));
+    parts.push(line, bar);
+  }
+  if (!p.open) return card.replaceChildren(...parts, el("p", t("closed")));
   const rows = document.createElement("dl");
-  for (const [k, v] of [[t("memory"), memory(p.mb)], [t("cpu"), percent(p.cpu)], [t("uptime"), age(p.minutes)]]) rows.append(el("dt", k), el("dd", v));
-  card.replaceChildren(el("h2", pick(p.name)), el("p", pick(p.note)), rows);
+  for (const [k, v] of [[t("memory"), memory(p.mb)], [t("cpu"), percent(p.cpu)], [t("uptime"), age(p.minutes)], ...(p.level ? [[t("time"), hours(p.hours)]] : [])]) rows.append(el("dt", k), el("dd", v));
+  card.replaceChildren(...parts, rows);
+}
+
+let hide = 0;
+export function toast(text) {
+  const el = document.querySelector("#toast");
+  el.textContent = text; el.hidden = false;
+  clearTimeout(hide); hide = setTimeout(() => { el.hidden = true; }, 6000);
 }

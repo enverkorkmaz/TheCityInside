@@ -29,25 +29,34 @@ class Reader:
         self.at = 0.0
 
     def _read(self):
-        shown, rows = windows.windowed(), windows.processes()
+        shown, front, rows = windows.windowed(), windows.in_front(), windows.processes()
         for r in rows:
             file = windows.path(r["pid"], r["created"])
             low = file.lower()
             store_shell = low.startswith(windows.WINDIR + "systemapps\\")
             r["system"] = (not low or low.startswith(windows.WINDIR)) and r["name"].lower() != "explorer.exe" or r["name"].lower() in CONSOLES
             r["windowed"] = (r["pid"] in shown and bool(low) and not store_shell and r["name"].lower() not in CONSOLES) or r["name"].lower() == "explorer.exe"
+            r["active"] = r["pid"] in front and r["name"].lower() not in CONSOLES
             r["title"] = windows.description(file) if file and (r["windowed"] or not r["system"]) else ""
         programs = self.city.update(rows, time.time(), windows.CORES)
         self.cached = dict(programs=programs, memory=windows.memory_load(), cpu=round(sum(r["load"] for r in rows)))
 
     def get(self):
         with self.lock:
-            if time.monotonic() - self.at > 1.5:  # nobody watching means no work at all
+            if time.monotonic() - self.at > 1.5:
                 self._read()
                 self.at = time.monotonic()
                 if self.city.changed or time.time() - self.saved > 60:
                     self.save()
             return self.cached
+
+    def keep_time(self):
+        while True:  # hours keep counting while the page is hidden or closed
+            time.sleep(5)
+            try:
+                self.get()
+            except OSError as error:
+                print(f"Reading failed: {error}", file=sys.stderr, flush=True)
 
     def save(self):
         STATE.parent.mkdir(exist_ok=True)
@@ -100,6 +109,7 @@ if __name__ == "__main__":
         show(url)
         sys.exit(f"Port {PORT} is in use. The city is probably already running: {url}")
     server.reader = Reader()
+    threading.Thread(target=server.reader.keep_time, daemon=True).start()
     print(f"The City Inside: {url}", flush=True)
     show(url)
     try:

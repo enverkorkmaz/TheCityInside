@@ -20,6 +20,8 @@ export class Kit {
   parts = [];
   // only: paint everything in this one colour (a closed building's windows)
   constructor(only = null) { this.only = only; }
+  // flood(x, y, z) gives floodlight colour at a point, for monuments
+  flood = null;
   add(geometry, color, matrix) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -28,6 +30,9 @@ export class Kit {
     paint.set(this.only ?? color);
     for (let i = 0; i < n; i++) paint.toArray(data, i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
+    const light = new Float32Array(n * 3), p = g.attributes.position;
+    if (this.flood) for (let i = 0; i < n; i++) light.set(this.flood(p.getX(i), p.getY(i), p.getZ(i)), i * 3);
+    g.setAttribute("flood", new THREE.BufferAttribute(light, 3));
     g.deleteAttribute("uv");
     this.parts.push(g);
     return this;
@@ -37,7 +42,7 @@ export class Kit {
     return this.add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), color);
   }
   tube(x, y, z, r1, r2, h, color, sides = 16) {
-    return this.add(new THREE.CylinderGeometry(r2, r1, h, sides).translate(x, y + h / 2, z), color);
+    return this.add(new THREE.CylinderGeometry(r2, r1, h, sides, Math.max(1, Math.round(h / 0.3))).translate(x, y + h / 2, z), color);
   }
   hip(x, y, z, w, d, rise, color) {
     const a = w / 2 + 0.09, b = d / 2 + 0.09, r = w >= d ? [a - b, 0] : [0, b - a];
@@ -74,8 +79,11 @@ export class Dots {
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending, uniforms: { scale: this.scale },
       vertexShader: `attribute vec4 tint; attribute float size; uniform float scale; varying vec4 c;
-        void main(){ c = tint; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = size * scale / -p.z; }`,
+        void main(){ c = tint; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; 
+          // the flat camera that photographs the shore for the water has no perspective
+          gl_PointSize = projectionMatrix[3][3] > .5 ? size * projectionMatrix[1][1] * 128. : size * scale / -p.z; }`,
       fragmentShader: `varying vec4 c; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = pow(max(0., 1. - d), 2.); gl_FragColor = vec4(c.rgb, c.a * a);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     }));

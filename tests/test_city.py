@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from reader.city import KEEP, SHOPS, City
+from reader.city import KEEP, SHOPS, City, level
 
 
 def row(pid, name, mb=100, cpu=0.0, windowed=False, system=False):
@@ -40,6 +40,16 @@ class CityTest(unittest.TestCase):
         c.update([row(i, f"s{i}.exe") for i in range(1, SHOPS + 1)], 1)
         self.assertNotIn("late", by_id(c.update([row(99, "late.exe")], 2)))
         self.assertIn("late", by_id(c.update([row(99, "late.exe")], KEEP + 100)))
+
+    def test_use_counts_fully_and_background_time_a_little(self):
+        c, rows = City(), lambda: [dict(row(1, "a.exe", windowed=True), active=True), row(2, "b.exe", windowed=True)]
+        for i in range(361):
+            p = by_id(c.update(rows(), 100 + i * 10))
+        self.assertEqual((p["a"]["hours"], p["b"]["hours"]), (1.05, 0.05))
+        self.assertEqual((p["a"]["level"], p["a"]["next"], p["b"]["level"]), (2, 2, 1))
+        c.update(rows(), 100 + 3600 + 8 * 3600)  # the computer slept, so the gap must not count
+        self.assertLess(c.apps["a"]["hours"], 1.1)
+        self.assertEqual([level(h) for h in (0, 0.5, 99, 500)], [1, 2, 7, 8])
 
 
 if __name__ == "__main__":
