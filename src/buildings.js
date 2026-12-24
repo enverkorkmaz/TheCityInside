@@ -1,154 +1,113 @@
-import { Container, Graphics, Sprite, Text, Matrix } from "pixi.js";
-import { P, U, box, hip, panel, rng, shade } from "./iso.js";
+import * as THREE from "three";
 import { pick } from "./i18n.js";
+import { FLOOR, Kit, onWall, rng, shade } from "./kit.js";
 
-const WARM = [0xffcf7a, 0xffb85c, 0xffe2a8, 0x9fe0dc];
-const WALLS = [0xa8574a, 0x4f8288, 0xb98a4b, 0x6f7f96, 0x9c6a72, 0x5f8a6c];
+const WARM = [0xffcf7a, 0xffb85c, 0xffe2a8, 0x9fe0dc], DARK = 0x1d3441;
+const WALLS = [0xb8604f, 0x55919a, 0xc59550, 0x7a8dab, 0xaf7480, 0x6a9a78];
 const NEON = [0xff5a6e, 0x59e6e0, 0xffb347, 0x8df0a0];
-const FLOOR = 17;
+const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-export const floors = (p) => p.kind === "shop" ? 1 : p.kind === "hall" ? 3 : Math.max(2, Math.min(11, Math.round(Math.sqrt(p.mb) / 5.8)));
+const floors = (p) => p.kind === "shop" ? 1 : p.kind === "hall" ? 3 : Math.max(2, Math.min(11, Math.round(Math.sqrt(p.mb) / 5.8)));
 
-export function glow(texture, at, color, w, h, alpha) {
-  const s = new Sprite(texture);
-  s.anchor.set(0.5); s.position.set(at.x, at.y); s.width = w; s.height = h;
-  s.tint = color; s.alpha = alpha; s.blendMode = "add"; s.eventMode = "none";
-  return s;
+function sign(label, w, h, neon) {
+  const c = document.createElement("canvas"), q = c.getContext("2d"), color = `#${neon.toString(16).padStart(6, "0")}`;
+  c.height = 128; c.width = Math.round((128 * w) / h);
+  q.fillStyle = "#0b1721"; q.fillRect(0, 0, c.width, 128);
+  let size = 108;
+  do { q.font = `700 ${size}px "Segoe UI", sans-serif`; size -= 4; } while (q.measureText(label).width > c.width * 0.9 && size > 20);
+  q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = color; q.shadowColor = color;
+  q.shadowBlur = 26; q.fillText(label, c.width / 2, 68); q.shadowBlur = 8; q.fillText(label, c.width / 2, 68);
+  q.shadowBlur = 0; q.globalAlpha = 0.45; q.fillStyle = "#fff"; q.fillText(label, c.width / 2, 68);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
 }
 
-function sign(label, b, v, color, size, side = "left") {
-  const t = new Text({ text: label, resolution: 3, style: { fontFamily: "Segoe UI, sans-serif", fontWeight: "700", fontSize: size, fill: shade(color, 1.25), dropShadow: { color, blur: 6, distance: 0, alpha: 0.9 } } });
-  t.anchor.set(0.5);
-  const length = side === "left" ? b.w : b.d, fit = Math.min(1, (length * U * 0.86) / t.width);
-  const at = side === "left" ? P(b.x + b.w / 2, b.y + b.d, b.z + v) : P(b.x + b.w, b.y + b.d / 2, b.z + v);
-  t.setFromMatrix(new Matrix(fit, side === "left" ? fit / 2 : -fit / 2, 0, fit, at.x, at.y));
-  t.eventMode = "none";
-  return t;
-}
+export function building(p, slot, index) {
+  const random = rng(p.id), count = floors(p), { w, d } = slot, shop = p.kind === "shop";
+  const h = shop ? 0.92 : count * FLOOR + 0.08, b = { w, d }, neon = NEON[index % NEON.length];
+  const wall = { mall: 0x43808d, office: 0x62779c, hall: 0xc4b596 }[p.kind] ?? WALLS[index % WALLS.length];
+  const body = new Kit(), light = new Kit(), blink = [], view = new THREE.Group(), signs = [];
+  let chimney;
 
-function windows(g, b, random, { from = 0, count, wide = 0.26, gap = 0.5, tall = 9, lit = 0.55 }) {
-  const spots = [];
-  for (const side of ["left", "right"]) {
-    const len = side === "left" ? b.w : b.d, n = Math.max(1, Math.floor((len - 0.2) / gap)), pad = (len - n * gap + gap - wide) / 2;
-    for (let f = from; f < count; f++) for (let i = 0; i < n; i++) {
-      const u = pad + i * gap, v = f * FLOOR + 4, on = random() < lit, color = WARM[Math.floor(random() * WARM.length)];
-      panel(g, b, side, u - 0.03, v - 1.5, wide + 0.06, tall + 3, 0x14222e, 0.75);
-      panel(g, b, side, u, v, wide, tall, on ? (side === "left" ? color : shade(color, 0.82)) : 0x274250);
-      if (on) panel(g, b, side, u + wide * (random() < 0.5 ? 0 : 0.6), v, wide * 0.3, tall, 0x8a4b32, 0.5);
-      spots.push([side, u, v, wide, tall]);
+  const windows = (from, wide, gap, tall, lit) => {
+    for (let side = 0; side < 4; side++) {
+      const len = side % 2 ? d : w, n = Math.max(1, Math.floor((len - 0.2) / gap));
+      for (let f = from; f < count; f++) for (let i = 0; i < n; i++) {
+        const u = (i - (n - 1) / 2) * gap, v = f * FLOOR + 0.1, on = random() < lit;
+        body.panel(b, side, u, v - 0.04, wide + 0.07, tall + 0.08, shade(wall, 0.45), 0.008);
+        blink.push(light.parts.length);
+        light.panel(b, side, u, v, wide, tall, on ? WARM[Math.floor(random() * 4)] : DARK, 0.016);
+      }
     }
-  }
-  return spots;
-}
-
-function apartment(g, b, wall, random, count) {
-  box(g, b, wall);
-  // ground floor
-  panel(g, b, "left", 0.12, 0, b.w - 0.24, 14, 0x15242f);
-  panel(g, b, "left", 0.2, 2, b.w * 0.55, 10, 0xffc878);
-  panel(g, b, "left", b.w - 0.55, 0, 0.3, 12, 0x6e3a2c);
-  const spots = windows(g, b, random, { from: 1, count });
-  // bay window
-  if (count > 2) {
-    const c = { x: b.x + b.w * 0.33, y: b.y + b.d, w: b.w * 0.36, d: 0.24, z: b.z + FLOOR, h: (count - 1) * FLOOR - 3 };
-    box(g, c, shade(wall, 1.16));
-    for (let f = 0; f < count - 1; f++) panel(g, c, "left", 0.09, f * FLOOR + 4, c.w - 0.18, 9, random() < 0.7 ? 0xffd38a : 0x274250);
-  }
-  panel(g, b, "left", 0, b.h - 3, b.w, 3, shade(wall, 1.3));
-  panel(g, b, "right", 0, b.h - 3, b.d, 3, shade(wall, 0.9));
-  hip(g, b, 17, 0xa4482f);
-  const ch = { x: b.x + b.w * 0.68, y: b.y + b.d * 0.3, w: 0.24, d: 0.24, z: b.z + b.h + 5, h: 20 };
-  box(g, ch, 0x8b5a48);
-  return { spots, chimney: P(ch.x + 0.12, ch.y + 0.12, ch.z + ch.h) };
-}
-
-function tower(g, b, wall, random, count, mall) {
-  box(g, b, wall);
-  panel(g, b, "left", 0.15, 1, b.w - 0.3, 14, 0xffdc9a);
-  panel(g, b, "right", 0.15, 1, b.d - 0.3, 14, 0xd9a862);
-  for (let u = 0.6; u < b.w - 0.2; u += 0.6) panel(g, b, "left", u, 0, 0.05, 16, wall);
-  const spots = windows(g, b, random, { from: 1, count, wide: mall ? 0.4 : 0.32, gap: mall ? 0.5 : 0.42, tall: 10, lit: mall ? 0.74 : 0.6 });
-  const roof = { x: b.x + 0.3, y: b.y + 0.3, w: b.w - 0.6, d: b.d - 0.6, z: b.z + b.h, h: 9 };
-  box(g, roof, shade(wall, 0.9));
-  const ch = { x: b.x + b.w * 0.62, y: b.y + b.d * 0.35, w: 0.42, d: 0.42, z: roof.z + 9, h: 13 };
-  box(g, ch, 0x7d8f94);
-  return { spots, chimney: P(ch.x + 0.2, ch.y + 0.2, ch.z + ch.h) };
-}
-
-function townHall(g, b, random) {
-  const stone = 0xb7a98c;
-  box(g, { ...b, x: b.x - 0.15, y: b.y - 0.1, w: b.w + 0.3, d: b.d + 0.3, h: 5 }, 0x8f8774);
-  box(g, b, stone);
-  const spots = windows(g, b, random, { from: 1, count: 3, wide: 0.22, gap: 0.44, tall: 11, lit: 0.8 });
-  for (let u = 0.2; u < b.w - 0.1; u += 0.44) panel(g, b, "left", u, 5, 0.1, b.h - 9, 0xd8cbb0);
-  panel(g, b, "left", b.w / 2 - 0.2, 5, 0.4, 17, 0xffd38a);
-  panel(g, b, "left", 0, b.h - 4, b.w, 4, 0xd8cbb0);
-  hip(g, b, 9, 0x47706f);
-  // clock tower
-  const t = { x: b.x + b.w / 2 - 0.4, y: b.y + b.d / 2 - 0.4, w: 0.8, d: 0.8, z: b.z + b.h + 2, h: 44 };
-  box(g, t, 0xc7b999);
-  const f = P(t.x + 0.4, t.y + 0.8, t.z + 31);
-  g.ellipse(f.x, f.y, 8, 9).fill(0xfff0c4).moveTo(f.x, f.y).lineTo(f.x, f.y - 6).moveTo(f.x, f.y).lineTo(f.x + 4, f.y + 3).stroke({ width: 1.4, color: 0x3a2a20 });
-  hip(g, t, 19, 0x47706f);
-  return { spots, chimney: P(b.x + b.w * 0.88, b.y + 0.4, b.z + b.h + 8) };
-}
-
-function shop(g, b, wall, color) {
-  box(g, b, wall, shade(wall, 0.72));
-  panel(g, b, "left", 0.1, 2, b.w - 0.5, 14, 0xffd58c);
-  panel(g, b, "left", 0.55, 2, 0.05, 14, wall);
-  panel(g, b, "left", b.w - 0.34, 0, 0.24, 15, 0x26414b);
-  panel(g, b, "right", 0.3, 5, b.d - 0.6, 9, 0xd89a58);
-  panel(g, b, "left", 0.04, 21, b.w - 0.08, 13, 0x101c26);
-  // striped awning
-  const n = 6, sw = b.w / n;
-  for (let i = 0; i < n; i++) {
-    const x = b.x + i * sw, y = b.y + b.d;
-    g.poly([P(x, y, b.z + 20), P(x + sw, y, b.z + 20), P(x + sw, y + 0.42, b.z + 14), P(x, y + 0.42, b.z + 14)]).fill(i % 2 ? 0xf0dfc0 : color);
-  }
-  const ch = { x: b.x + b.w * 0.6, y: b.y + 0.3, w: 0.2, d: 0.2, z: b.z + b.h, h: 11 };
-  box(g, ch, 0x6d7e84);
-  return { spots: [], chimney: P(ch.x + 0.1, ch.y + 0.1, ch.z + 11) };
-}
-
-export function building(p, slot, texture, index) {
-  const random = rng(p.id), count = floors(p), view = new Container(), g = new Graphics();
-  const b = { ...slot, h: p.kind === "shop" ? 36 : count * FLOOR + 3 };
-  const wall = WALLS[index % WALLS.length], neon = NEON[index % NEON.length];
-  let made;
-  if (p.kind === "mall") made = tower(g, b, 0x3d7480, random, count, true);
-  else if (p.kind === "office") made = tower(g, b, 0x586b8c, random, count, false);
-  else if (p.kind === "hall") made = townHall(g, b, random);
-  else if (p.kind === "shop") made = shop(g, b, shade(wall, 0.85), neon);
-  else made = apartment(g, b, wall, random, count);
-  view.addChild(g);
-
-  const neonParts = [];
-  const add = (v, size) => {
-    const at = P(b.x + b.w / 2, b.y + b.d, b.z + v), halo = glow(texture, at, neon, b.w * 46, 50, 0.42), text = sign(pick(p.name), b, v, neon, size);
-    view.addChild(halo, text); neonParts.push(halo, text);
   };
-  if (p.kind === "shop") add(27.5, 11);
-  else if (p.kind !== "hall") {
-    const high = p.kind !== "flat", v = high ? b.h - 14 : 19, tall = high ? 22 : 13;
-    const plate = new Graphics();
-    panel(plate, b, "left", 0.06, v - tall / 2, b.w - 0.12, tall, 0x0e1a24, 0.94);
-    view.addChild(plate); add(v, high ? 21 : 12);
-  } else { // rooftop sign, the facade is hidden behind the front row
-    const plate = new Graphics();
-    panel(plate, b, "left", 0.7, b.h + 1, b.w - 1.4, 18, 0x0e1a24, 0.94);
-    view.addChild(plate); add(b.h + 10, 15);
+  const addSign = (width, height, v, side = 0, out = 0.03) => {
+    const s = sign(pick(p.name), width, height, neon);
+    s.applyMatrix4(onWall(b, side, 0, v, out)); view.add(s); signs.push(s);
+  };
+
+  if (shop) {
+    body.box(0, 0, 0, w, h, d, shade(wall, 0.85)).box(0, h, 0, w + 0.06, 0.05, d + 0.06, shade(wall, 0.55));
+    light.panel(b, 0, -0.18, 0.06, w - 0.56, 0.38, 0xffd58c).panel(b, 1, 0, 0.2, d * 0.5, 0.26, 0xe8a85f).panel(b, 3, 0, 0.2, d * 0.5, 0.26, 0xe8a85f);
+    body.panel(b, 0, w / 2 - 0.2, 0, 0.24, 0.42, 0x26414b).panel(b, 2, 0, 0, 0.3, 0.45, 0x26414b);
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Matrix4().makeRotationX(0.42).setPosition(-w / 2 + (i + 0.5) * (w / 6), 0.5, d / 2 + 0.19);
+      body.add(new THREE.BoxGeometry(w / 6, 0.025, 0.42), i % 2 ? 0xf0dfc0 : neon, m);
+    }
+    body.box(w * 0.2, h, -d * 0.2, 0.2, 0.32, 0.2, 0x6d7e84); chimney = [w * 0.2, h + 0.34, -d * 0.2];
+    addSign(w - 0.04, 0.42, 0.79);
+  } else if (p.kind === "mall" || p.kind === "office") {
+    const mall = p.kind === "mall";
+    body.box(0, 0, 0, w, h, d, wall).box(0, h, 0, w - 0.6, 0.24, d - 0.6, shade(wall, 0.8)).box(0, h, 0, w + 0.04, 0.05, d + 0.04, shade(wall, 1.2));
+    for (let side = 0; side < 4; side++) {
+      const len = side % 2 ? d : w, n = Math.floor(len / 0.6);
+      for (let i = 0; i < n; i++) light.panel(b, side, (i - (n - 1) / 2) * 0.6, 0.03, 0.53, 0.35, 0xffdc9a);
+    }
+    windows(1, mall ? 0.38 : 0.3, mall ? 0.5 : 0.42, 0.26, mall ? 0.74 : 0.6);
+    body.box(w * 0.18, h + 0.24, -d * 0.15, 0.42, 0.34, 0.42, 0x7d8f94); chimney = [w * 0.18, h + 0.6, -d * 0.15];
+    addSign(w - 0.1, 0.8, h - 0.44); addSign(w - 0.1, 0.8, h - 0.44, 2);
+  } else if (p.kind === "hall") {
+    body.box(0, 0, 0.05, w + 0.3, 0.12, d + 0.35, 0x8f8774).box(0, 0, 0, w, h, d, wall);
+    windows(1, 0.2, 0.44, 0.28, 0.85);
+    for (const side of [0, 2]) for (let u = -w / 2 + 0.22; u < w / 2; u += 0.44) body.panel(b, side, u - 0.12, 0.12, 0.07, h - 0.22, 0xe0d4ba, 0.03);
+    light.panel(b, 0, 0, 0.12, 0.4, 0.36, 0xffd38a, 0.04);
+    body.hip(0, h, 0, w, d, 0.34, 0x47706f).box(0, h, 0, 0.8, 1.25, 0.8, 0xcfc1a2).hip(0, h + 1.25, 0, 0.8, 0.8, 0.5, 0x47706f);
+    const t = { w: 0.8, d: 0.8 };
+    for (let side = 0; side < 4; side++) {
+      light.add(new THREE.CircleGeometry(0.23, 20), 0xfff0c4, onWall(t, side, 0, h + 0.88, 0.012));
+      light.add(new THREE.PlaneGeometry(0.03, 0.17), 0x3a2a20, onWall(t, side, 0, h + 0.95, 0.02)).add(new THREE.PlaneGeometry(0.12, 0.03), 0x3a2a20, onWall(t, side, 0.05, h + 0.87, 0.02));
+    }
+    chimney = [w * 0.38, h + 0.25, -d * 0.2]; addSign(2.6, 0.56, h + 0.27, 0, 0.06);
+  } else {
+    body.box(0, 0, 0, w, h, d, wall).box(0, h - 0.07, 0, w + 0.06, 0.07, d + 0.06, shade(wall, 1.25));
+    body.panel(b, 0, 0, 0, w - 0.2, 0.36, 0x15242f); light.panel(b, 0, -0.25, 0.05, w * 0.55, 0.27, 0xffc878, 0.02);
+    body.panel(b, 0, w / 2 - 0.36, 0, 0.27, 0.33, 0x7a4030, 0.02);
+    windows(1, 0.25, 0.5, 0.25, 0.55);
+    if (count > 2) { // bay window
+      const bh = (count - 1) * FLOOR - 0.1, bay = { w: w * 0.36, d: 0.3, y: FLOOR + 0.14, z: d / 2 + 0.15 };
+      body.box(0, bay.y, bay.z, bay.w, bh - 0.06, bay.d, shade(wall, 1.15));
+      for (let f = 0; f < count - 1; f++) light.panel(bay, 0, 0, f * FLOOR + 0.06, bay.w - 0.16, 0.24, random() < 0.75 ? 0xffd38a : DARK);
+    }
+    body.hip(0, h, 0, w, d, 0.52, 0xb04c33).box(w * 0.2, h, -d * 0.2, 0.22, 0.68, 0.22, 0x8b5a48);
+    chimney = [w * 0.2, h + 0.7, -d * 0.2]; addSign(w - 0.06, 0.44, FLOOR + 0.04, 0, 0.32);
   }
 
-  // a few windows that switch on and off
-  const blinks = [];
-  if (p.kind !== "flat") for (let i = 0; i < Math.min(5, made.spots.length); i++) {
-    const [side, u, v, w, h] = made.spots[Math.floor(random() * made.spots.length)];
-    if (p.kind !== "hall" && v > b.h - 32) continue;
-    const w1 = new Graphics();
-    panel(w1, b, side, u, v, w, h, random() < 0.5 ? 0x274250 : 0xffe2a8);
-    w1.eventMode = "none"; blinks.push(w1); view.addChildAt(w1, 1);
-  }
-  g.eventMode = "static"; g.cursor = "pointer";
-  return { program: p, view, body: g, chimney: made.chimney, neonParts, blinks, neon, box: b, random };
+  const solid = body.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  solid.castShadow = solid.receiveShadow = true;
+  const glass = light.mesh(lightMaterial);
+  view.add(solid, glass);
+  const cx = slot.x + w / 2, cz = slot.z + d / 2;
+  view.position.set(cx, slot.y, cz);
+  const warm = new THREE.Color(WARM[0]), dark = new THREE.Color(DARK);
+  return {
+    program: p, view, solid, signs, neon, w, d, h, shop,
+    chimney: [cx + chimney[0], slot.y + chimney[1], cz + chimney[2]],
+    // switch one window on or off; panels are six vertices each and windows sit after the ground-floor panels
+    flicker() {
+      if (!blink.length) return;
+      const part = blink[Math.floor(Math.random() * blink.length)], color = glass.geometry.attributes.color;
+      const lit = color.getX(part * 6) > 0.2, c = lit ? dark : warm;
+      for (let i = 0; i < 6; i++) color.setXYZ(part * 6 + i, c.r, c.g, c.b);
+      color.needsUpdate = true;
+    },
+  };
 }

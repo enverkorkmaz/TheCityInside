@@ -9,6 +9,6 @@ npm ci
 npm run dev
 ```
 
-http://127.0.0.1:5317 adresini aç. Arayüz İngilizce başlar, Türkçe sağ üstten seçilir.
+http://127.0.0.1:5317 adresini aç. Sürükleyince döner, tekerlekle yaklaşır, sağ tuşla sürükleyince kayar, binaya tıklayınca oraya gider. Arayüz İngilizce başlar, Türkçe sağ üstten seçilir.
 
 [English](README.md)

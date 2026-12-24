@@ -17,3 +17,7 @@ nav button{min-width:44px;min-height:44px;border:0;background:none;color:#a9bcc2
 nav button:hover{color:#fff}
 nav button[aria-pressed=true]{color:#ffcf7a;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
 nav button:focus-visible{outline:2px solid #ffcf7a;outline-offset:-6px;border-radius:8px}
+#overview{position:fixed;left:28px;bottom:28px;min-height:44px;padding:0 18px;border:1px solid #36535f;border-radius:10px;background:#0c1d29f2;color:#f3e6cf;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+#overview:hover{border-color:#ffcf7a}
+#overview:focus-visible{outline:2px solid #ffcf7a;outline-offset:2px}
+@media(max-width:600px){#overview{bottom:auto;top:84px}}

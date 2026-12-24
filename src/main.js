@@ -1,67 +1,107 @@
-import { Application, Graphics } from "pixi.js";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { programs } from "./data.js";
-import { createScene } from "./scene.js";
-import { age, lang, memory, percent, pick, setLanguage, t } from "./i18n.js";
+import { t } from "./i18n.js";
+import { setupPage, show } from "./ui.js";
+import { createCity, D, W } from "./city.js";
 
-const host = document.querySelector("#city"), card = document.querySelector("#card");
-const app = new Application();
-await app.init({ resizeTo: host, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(2, devicePixelRatio), preference: "webgl" });
-host.append(app.canvas);
+const host = document.querySelector("#city"), overview = document.querySelector("#overview");
+setupPage(host);
+overview.textContent = t("overview");
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-document.documentElement.lang = lang;
-document.title = document.querySelector("h1").textContent = t("title");
-document.querySelector("header p").textContent = t("sample");
-host.setAttribute("aria-label", t("scene"));
-document.querySelector("nav").setAttribute("aria-label", t("language"));
-for (const button of document.querySelectorAll("[data-lang]")) {
-  button.setAttribute("aria-pressed", button.dataset.lang === lang);
-  button.addEventListener("click", () => setLanguage(button.dataset.lang));
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // buildings stand still, one shadow pass is enough
+renderer.shadowMap.needsUpdate = true;
+host.append(renderer.domElement);
+
+const { scene, list, update, scales } = createCity(programs);
+const sky = document.createElement("canvas"); sky.width = 64; sky.height = 256;
+const q = sky.getContext("2d"), fade = q.createLinearGradient(0, 0, 0, 256);
+fade.addColorStop(0, "#07131d"); fade.addColorStop(0.55, "#143140"); fade.addColorStop(1, "#07131d");
+q.fillStyle = fade; q.fillRect(0, 0, 64, 256);
+scene.background = new THREE.CanvasTexture(sky); scene.background.colorSpace = THREE.SRGBColorSpace;
+
+const camera = new THREE.PerspectiveCamera(21, 1, 1, 600), controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: !calm, dampingFactor: 0.07, minDistance: 6, maxDistance: 85, minPolarAngle: 0.25, maxPolarAngle: 1.45, zoomToCursor: true });
+const home = new THREE.Vector3(W / 2, 0.7, D / 2 + 0.5), angle = new THREE.Vector3(1, 0.92, 1).normalize();
+const homeDistance = () => 52 * Math.max(1, (camera.aspect < 1 ? 1.6 : 1.45) / camera.aspect);
+
+let flight = null, picked = null, hovered = null;
+function fly(target, distance, direction, seconds = 1.1) {
+  const to = target.clone().addScaledVector(direction, distance);
+  if (calm) { controls.target.copy(target); camera.position.copy(to); return wake(); }
+  flight = { k: 0, seconds, a: controls.target.clone(), b: target.clone(), c: camera.position.clone(), d: to };
 }
+const goHome = (seconds) => { select(null); overview.hidden = true; fly(home, homeDistance(), angle, seconds); };
 
-function show(p) {
-  card.hidden = !p;
-  if (!p) return;
-  const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  const rows = document.createElement("dl");
-  for (const [k, v] of [[t("memory"), memory(p.mb)], [t("cpu"), percent(p.cpu)], [t("uptime"), age(p.minutes)]]) rows.append(el("dt", k), el("dd", v));
-  card.replaceChildren(el("h2", pick(p.name)), el("p", pick(p.note)), rows);
+const tint = (b, on) => b?.solid.material.emissive.set(on ? 0x4a3010 : 0);
+function select(b) { tint(picked, false); picked = b; tint(b, true); show(b?.program ?? null); wake(); }
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), solids = list.map((b) => b.solid);
+function under(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+  ray.setFromCamera(mouse, camera);
+  return ray.intersectObjects(solids, false)[0]?.object.userData.building ?? null;
 }
+let down = null, active = 0;
+const wake = () => { active = performance.now(); if (calm) requestAnimationFrame(draw); };
+const el = renderer.domElement;
+el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; flight = null; });
+el.addEventListener("wheel", () => { flight = null; overview.hidden = false; }, { passive: true });
+el.addEventListener("pointermove", (e) => {
+  if (e.buttons) return;
+  const b = under(e); if (b === hovered) return;
+  if (hovered !== picked) tint(hovered, false);
+  hovered = b; tint(b, true); el.style.cursor = b ? "pointer" : "grab"; wake();
+});
+el.addEventListener("pointerup", (e) => {
+  const moved = !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6; down = null;
+  if (moved) { overview.hidden = false; return; }
+  if (e.button) return;
+  const b = under(e); select(b);
+  if (!b) return;
+  const direction = camera.position.clone().sub(controls.target).normalize();
+  fly(b.view.position.clone().setY(b.view.position.y + b.h / 2), 15 + b.h * 2.1, direction); overview.hidden = false;
+});
+overview.addEventListener("click", () => goHome());
+addEventListener("keydown", (e) => { if (e.key === "Escape") goHome(); });
+controls.addEventListener("change", () => { active = performance.now(); });
+if (calm) controls.addEventListener("change", () => renderer.render(scene, camera));
 
-const scene = createScene(programs, show);
-const rain = new Graphics();
-rain.eventMode = "none";
-const drops = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), v: 0.75 + Math.random() * 0.5 }));
-app.stage.addChild(scene.world, rain);
-app.stage.eventMode = "static";
-app.stage.on("pointertap", () => scene.select(null));
-addEventListener("keydown", (e) => { if (e.key === "Escape") scene.select(null); });
-
-// Fixed bounds of the diorama, so moving parts never change the scale.
-const B = { left: -470, right: 575, top: -265, bottom: 560 };
-function fit() {
-  const { width, height } = app.screen;
-  app.stage.hitArea = app.screen;
-  const s = Math.min((width - 32) / (B.right - B.left), (height - 32) / (B.bottom - B.top));
-  scene.world.scale.set(s);
-  scene.world.position.set(width / 2 - ((B.left + B.right) / 2) * s, height / 2 - ((B.top + B.bottom) / 2) * s);
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  for (const s of scales) s.value = (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  controls.maxDistance = Math.max(85, homeDistance() * 1.15);
+  if (overview.hidden) { flight = null; controls.target.copy(home); camera.position.copy(home).addScaledVector(angle, homeDistance()); }
+  wake();
 }
-app.renderer.on("resize", fit);
-fit();
+new ResizeObserver(resize).observe(host);
+resize();
+if (!calm) { camera.position.copy(home).addScaledVector(new THREE.Vector3(0.55, 1.05, 1.3).normalize(), homeDistance() * 1.35); fly(home, homeDistance(), angle, 2.4); }
 
-function fall(dt) {
-  const { width, height } = app.screen;
-  rain.clear();
-  for (const d of drops) {
-    d.y += d.v * dt; d.x -= d.v * dt * 0.08;
-    if (d.y > 1.05) { d.y = -0.05; d.x = Math.random() * 1.1; }
-    rain.moveTo(d.x * width, d.y * height).lineTo(d.x * width - 2.5, d.y * height + 17 * d.v);
+const low = new THREE.Vector3(0, 0, 0), high = new THREE.Vector3(W, 6, D);
+let last = performance.now();
+function draw(now) {
+  if (!calm) {
+    requestAnimationFrame(draw);
+    // 30 fps while the city idles, full speed while the camera moves
+    if (now - last < (flight || now - active < 400 ? 12 : 31)) return;
   }
-  rain.stroke({ width: 1, color: 0xb9dbe2, alpha: 0.28 });
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  if (flight) {
+    flight.k = Math.min(1, flight.k + dt / flight.seconds);
+    const k = 1 - (1 - flight.k) ** 3;
+    controls.target.lerpVectors(flight.a, flight.b, k); camera.position.lerpVectors(flight.c, flight.d, k);
+    if (flight.k === 1) flight = null;
+  }
+  controls.target.clamp(low, high);
+  controls.update();
+  if (!calm) update(dt);
+  renderer.render(scene, camera);
 }
-
-app.ticker.maxFPS = 30;
-app.ticker.add((tick) => { const dt = Math.min(0.1, tick.deltaMS / 1000); scene.update(dt); fall(dt); });
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const motion = () => { if (calm.matches) { app.ticker.stop(); app.render(); } else app.ticker.start(); };
-calm.addEventListener("change", motion);
-fall(0); motion();
+requestAnimationFrame(draw);

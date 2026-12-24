@@ -5,8 +5,8 @@ try { saved = localStorage.getItem(KEY); } catch { /* storage can be blocked */ 
 export const lang = saved === "tr" ? "tr" : "en";
 
 const text = {
-  en: { title: "The City Inside", sample: "Sample data", scene: "A rainy night city where each running program is a building", memory: "Memory", cpu: "CPU", uptime: "Open for", language: "Language" },
-  tr: { title: "İçerideki Şehir", sample: "Örnek veri", scene: "Çalışan her programın bir bina olduğu yağmurlu gece şehri", memory: "Bellek", cpu: "İşlemci", uptime: "Açık kaldığı süre", language: "Dil" },
+  en: { title: "The City Inside", sample: "Sample data", scene: "A rainy night city where each running program is a building", memory: "Memory", cpu: "CPU", uptime: "Open for", language: "Language", overview: "Whole city" },
+  tr: { title: "İçerideki Şehir", sample: "Örnek veri", scene: "Çalışan her programın bir bina olduğu yağmurlu gece şehri", memory: "Bellek", cpu: "İşlemci", uptime: "Açık kaldığı süre", language: "Dil", overview: "Tüm şehir" },
 };
 export const t = (key) => text[lang][key];
 // Program names and notes are either a plain string or { en, tr }.
