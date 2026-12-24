@@ -53,6 +53,6 @@ Program adı, bellek, işlemci kullanımı, başlangıç saati, programın pence
 - [Three.js](https://threejs.org) ve Vite ile yapıldı. Sunucu yalnız Python'un standart kütüphanesini kullanır.
 - Sayfayı düzenlerken `server.py` açık kalsın, `npm run dev` kullan (5318 portu). Testler: `py -3.12 -m unittest`.
 
-Bir [Ancalimon AI Lab](https://github.com/enverkorkmaz/AncalimonAILab) projesi.
+Bir [Ancalimon AI Lab](https://github.com/enverkorkmaz/AncalimonAILab) projesi, [MIT lisanslı](LICENSE).
 
 [English](README.md)

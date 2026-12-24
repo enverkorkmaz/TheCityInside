@@ -53,6 +53,6 @@ Program names, memory, CPU use, start times, whether a program has a window, and
 - Built with [Three.js](https://threejs.org) and Vite. The server uses only Python's standard library.
 - To edit the page, keep `server.py` running and use `npm run dev` (port 5318). Tests: `py -3.12 -m unittest`.
 
-An [Ancalimon AI Lab](https://github.com/enverkorkmaz/AncalimonAILab) project.
+An [Ancalimon AI Lab](https://github.com/enverkorkmaz/AncalimonAILab) project, under the [MIT License](LICENSE).
 
 [Türkçe](README.tr.md)
