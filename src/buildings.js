@@ -7,7 +7,13 @@ const WALLS = [0xb8604f, 0x55919a, 0xc59550, 0x7a8dab, 0xaf7480, 0x6a9a78];
 const NEON = [0xff5a6e, 0x59e6e0, 0xffb347, 0x8df0a0];
 const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-const floors = (p) => p.kind === "shop" ? 1 : p.kind === "hall" ? 3 : Math.max(2, Math.min(11, Math.round(Math.sqrt(p.mb) / 5.8)));
+// Height follows memory. A building keeps its height until the change is clear, so it does not jitter.
+export function floors(p, current) {
+  if (p.kind === "shop") return 1;
+  if (p.kind === "hall") return 3;
+  const want = Math.max(2, Math.min(11, Math.sqrt(p.mb) / 5.8));
+  return current && Math.abs(want - current) < 0.8 ? current : Math.round(want);
+}
 
 function sign(label, w, h, neon) {
   const c = document.createElement("canvas"), q = c.getContext("2d"), color = `#${neon.toString(16).padStart(6, "0")}`;
@@ -22,11 +28,11 @@ function sign(label, w, h, neon) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
 }
 
-export function building(p, slot, index) {
-  const random = rng(p.id), count = floors(p), { w, d } = slot, shop = p.kind === "shop";
+export function building(p, slot, count) {
+  const random = rng(p.id), index = Math.floor(random() * 60), { w, d } = slot, shop = p.kind === "shop";
   const h = shop ? 0.92 : count * FLOOR + 0.08, b = { w, d }, neon = NEON[index % NEON.length];
   const wall = { mall: 0x43808d, office: 0x62779c, hall: 0xc4b596 }[p.kind] ?? WALLS[index % WALLS.length];
-  const body = new Kit(), light = new Kit(), blink = [], view = new THREE.Group(), signs = [];
+  const body = new Kit(), light = new Kit(p.open ? null : DARK), blink = [], view = new THREE.Group(), signs = [];
   let chimney;
 
   const windows = (from, wide, gap, tall, lit) => {
@@ -41,7 +47,8 @@ export function building(p, slot, index) {
     }
   };
   const addSign = (width, height, v, side = 0, out = 0.03) => {
-    const s = sign(pick(p.name), width, height, neon);
+    const label = pick(p.name), s = sign(label.length > 18 ? `${label.slice(0, 17)}…` : label, width, height, neon);
+    if (!p.open) s.material.color.setScalar(0.22);
     s.applyMatrix4(onWall(b, side, 0, v, out)); view.add(s); signs.push(s);
   };
 
@@ -99,11 +106,15 @@ export function building(p, slot, index) {
   view.position.set(cx, slot.y, cz);
   const warm = new THREE.Color(WARM[0]), dark = new THREE.Color(DARK);
   return {
-    program: p, view, solid, signs, neon, w, d, h, shop,
+    program: p, count, view, solid, signs, neon, w, d, h, shop,
     chimney: [cx + chimney[0], slot.y + chimney[1], cz + chimney[2]],
+    dispose() {
+      solid.geometry.dispose(); solid.material.dispose(); glass.geometry.dispose();
+      for (const s of signs) { s.geometry.dispose(); s.material.map.dispose(); s.material.dispose(); }
+    },
     // switch one window on or off; panels are six vertices each and windows sit after the ground-floor panels
     flicker() {
-      if (!blink.length) return;
+      if (!blink.length || !p.open) return;
       const part = blink[Math.floor(Math.random() * blink.length)], color = glass.geometry.attributes.color;
       const lit = color.getX(part * 6) > 0.2, c = lit ? dark : warm;
       for (let i = 0; i < 6; i++) color.setXYZ(part * 6 + i, c.r, c.g, c.b);

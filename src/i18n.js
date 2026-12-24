@@ -5,8 +5,8 @@ try { saved = localStorage.getItem(KEY); } catch { /* storage can be blocked */ 
 export const lang = saved === "tr" ? "tr" : "en";
 
 const text = {
-  en: { title: "The City Inside", sample: "Sample data", scene: "A rainy night city where each running program is a building", memory: "Memory", cpu: "CPU", uptime: "Open for", language: "Language", overview: "Whole city" },
-  tr: { title: "İçerideki Şehir", sample: "Örnek veri", scene: "Çalışan her programın bir bina olduğu yağmurlu gece şehri", memory: "Bellek", cpu: "İşlemci", uptime: "Açık kaldığı süre", language: "Dil", overview: "Tüm şehir" },
+  en: { title: "The City Inside", connecting: "Waking the city up", live: "Your computer, live", offline: "City is asleep. Start server.py to wake it.", closed: "Closed. The lights are off.", someShop: "A small shop working in the background.", someFlat: "A new neighbor. Nobody knows them well yet.", scene: "A rainy night city where each running program is a building", memory: "Memory", cpu: "CPU", uptime: "Open for", language: "Language", overview: "Whole city" },
+  tr: { title: "İçerideki Şehir", connecting: "Şehir uyanıyor", live: "Bilgisayarın, canlı", offline: "Şehir uykuda. Uyandırmak için server.py dosyasını çalıştır.", closed: "Kapalı. Işıklar sönük.", someShop: "Arka planda çalışan küçük bir dükkân.", someFlat: "Yeni komşu. Henüz kimse iyi tanımıyor.", scene: "Çalışan her programın bir bina olduğu yağmurlu gece şehri", memory: "Bellek", cpu: "İşlemci", uptime: "Açık kaldığı süre", language: "Dil", overview: "Tüm şehir" },
 };
 export const t = (key) => text[lang][key];
 // Program names and notes are either a plain string or { en, tr }.
@@ -19,6 +19,7 @@ export const memory = (mb) => mb >= 1024 ? `${number.format(mb / 1024)} GB` : `$
 export const percent = (n) => ratio.format(n / 100);
 export function age(m) {
   const [h, min] = lang === "tr" ? ["sa", "dk"] : ["h", "min"];
+  if (m >= 1440) return `${Math.floor(m / 1440)} ${lang === "tr" ? "gün" : "d"} ${Math.floor((m % 1440) / 60)} ${h}`;
   return m < 60 ? `${m} ${min}` : `${Math.floor(m / 60)} ${h} ${m % 60} ${min}`;
 }
 

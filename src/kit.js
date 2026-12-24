@@ -18,12 +18,14 @@ const paint = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
 // Collects coloured shapes and merges them, so a whole building is one draw call.
 export class Kit {
   parts = [];
+  // only: paint everything in this one colour (a closed building's windows)
+  constructor(only = null) { this.only = only; }
   add(geometry, color, matrix) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     if (!g.attributes.normal) g.computeVertexNormals();
     if (matrix) g.applyMatrix4(matrix);
     const n = g.attributes.position.count, data = new Float32Array(n * 3);
-    paint.set(color);
+    paint.set(this.only ?? color);
     for (let i = 0; i < n; i++) paint.toArray(data, i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
     g.deleteAttribute("uv");
@@ -83,5 +85,6 @@ export class Dots {
     this.position.set([x, y, z], i * 3); this.size[i] = size;
     paint.set(color); this.tint.set([paint.r, paint.g, paint.b, alpha], i * 4);
   }
+  clear() { this.tint.fill(0); }
   update() { for (const a of Object.values(this.points.geometry.attributes)) a.needsUpdate = true; }
 }
